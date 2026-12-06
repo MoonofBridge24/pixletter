@@ -285,6 +285,22 @@ export const optouts = sqliteTable(
 );
 
 // =====================================================
+// app_settings: アプリ全体の設定（key/value）
+//
+// 環境変数は Pages の「デプロイ時注入」なので変更が即時反映されない。
+// 管理者が面板から切り替える類のもの（例: 新規登録の可否）はここに保存し、
+// リクエストのたびに D1 から読むことで即時反映させる。
+// =====================================================
+export const appSettings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .default(sql`(unixepoch())`)
+    .notNull(),
+});
+
+// =====================================================
 // Type exports
 // =====================================================
 export type Tenant = typeof tenants.$inferSelect;
@@ -310,6 +326,9 @@ export type NewClick = typeof clicks.$inferInsert;
 
 export type Optout = typeof optouts.$inferSelect;
 export type NewOptout = typeof optouts.$inferInsert;
+
+export type AppSetting = typeof appSettings.$inferSelect;
+export type NewAppSetting = typeof appSettings.$inferInsert;
 
 // =====================================================
 // 集計用の型（ダッシュボード API レスポンス）

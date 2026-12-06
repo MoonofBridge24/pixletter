@@ -6,6 +6,7 @@ import { UsageBanner } from './UsageBanner';
 import { Onboarding } from './Onboarding';
 import { PlanManager } from './PlanManager';
 import { KeyManager } from './KeyManager';
+import { AdminPanel } from './AdminPanel';
 import { isLoggedIn, setToken, clearToken, authFetch } from './auth';
 
 type Page = 'landing' | 'auth' | 'onboarding' | 'dashboard';
@@ -139,6 +140,7 @@ export function App() {
       </header>
 
       <PlanManager />
+      <AdminPanel />
       <UsageBanner />
 
       <Dashboard />

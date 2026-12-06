@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { setToken } from './auth';
+import { fetchSignupStatus } from './api';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -14,6 +15,12 @@ export function AuthPage({ onAuth }: Props) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // null = 未知（取得中/取得失敗）。false のときは登録導線を出さない。
+  const [signupEnabled, setSignupEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void fetchSignupStatus().then(setSignupEnabled);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -142,7 +149,11 @@ export function AuthPage({ onAuth }: Props) {
         </a>
 
         <div style={{ textAlign: 'center', marginTop: 16, fontSize: 13 }}>
-          {mode === 'login' ? (
+          {mode === 'login' && signupEnabled === false ? (
+            <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>
+              本站当前未开放注册，请使用已有账号登录。
+            </span>
+          ) : mode === 'login' ? (
             <>
               还没有账号？{' '}
               <a href="#" onClick={(e) => { e.preventDefault(); setMode('signup'); }}>

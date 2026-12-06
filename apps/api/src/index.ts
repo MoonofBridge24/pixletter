@@ -5,6 +5,7 @@ import type { Env } from './lib/types';
 import { rateLimit } from './middleware/rateLimit';
 import { requestId } from './middleware/requestId';
 import { tenantMiddleware } from './middleware/tenant';
+import { adminMiddleware } from './middleware/admin';
 import { createAuth } from './auth';
 import emailRoutes from './routes/emails';
 import apikeyRoutes from './routes/apikeys';
@@ -15,6 +16,8 @@ import gdprRoutes from './routes/gdpr';
 import billingRoutes, { handleStripeWebhook } from './routes/billing';
 import termsRoutes from './routes/terms';
 import settingsRoutes from './routes/settings';
+import adminRoutes from './routes/admin';
+import publicRoutes from './routes/public';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -34,7 +37,7 @@ app.use(
       const origins = allowed.split(',').map((s: string) => s.trim());
       return origins.includes(origin) ? origin : '';
     },
-    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
     credentials: true,
   }),
@@ -55,7 +58,7 @@ app.get('/login/google', async (c) => {
   if (c.env.HOSTING_MODE !== 'hosted') {
     return c.json({ error: 'Auth is not available in self-hosted mode' }, 404);
   }
-  const auth = createAuth(c.env);
+  const auth = await createAuth(c.env);
   const baseUrl = c.env.BETTER_AUTH_URL || new URL(c.req.url).origin;
   const dashUrl = c.env.ALLOWED_ORIGINS?.split(',')[0] || baseUrl;
 
@@ -101,7 +104,7 @@ app.all('/api/auth/*', async (c) => {
     return c.json({ error: 'Auth is not available in self-hosted mode' }, 404);
   }
   try {
-    const auth = createAuth(c.env);
+    const auth = await createAuth(c.env);
     const res = await auth.handler(c.req.raw);
 
     // OAuth callback のリダイレクトレスポンスを傍受
@@ -147,6 +150,8 @@ app.all('/api/auth/*', async (c) => {
 
 // API エンドポイント（レート制限 + テナント認証）
 app.use('/api/*', rateLimit);
+// 認証不要の公開情報（登録スイッチの状態など）
+app.route('/api/public', publicRoutes);
 app.use('/api/emails/*', tenantMiddleware);
 app.use('/api/keys/*', tenantMiddleware);
 app.route('/api/emails', emailRoutes);
@@ -155,6 +160,10 @@ app.use('/api/account/*', tenantMiddleware);
 app.route('/api/account', gdprRoutes);
 app.use('/api/settings/*', tenantMiddleware);
 app.route('/api/settings', settingsRoutes);
+// 管理者専用（環境変数 ADMIN_EMAIL で指定されたアカウントのみ）
+app.use('/api/admin/*', tenantMiddleware);
+app.use('/api/admin/*', adminMiddleware);
+app.route('/api/admin', adminRoutes);
 app.use('/api/billing/*', tenantMiddleware);
 app.route('/api/billing', billingRoutes);
 
@@ -167,7 +176,7 @@ app.post('/webhook/stripe', async (c) => {
 app.get('/health', (c) =>
   c.json({
     status: 'ok',
-    version: '0.4.1',
+    version: '0.5.0',
     mode: c.env.HOSTING_MODE || 'self',
   }),
 );

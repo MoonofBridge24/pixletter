@@ -6,6 +6,8 @@ import {
 import { describe, it, expect, beforeAll } from 'vitest';
 import app from '../src/index';
 import { TRANSPARENT_GIF } from '../src/lib/pixel';
+import { resolvePublicBaseUrl } from '../src/lib/baseUrl';
+import { isAdminEmail, maskEmail } from '../src/lib/appSettings';
 
 /**
  * 开了追踪的邮件正文会插入这张 1x1 GIF。它必须真的是透明的：
@@ -56,6 +58,7 @@ async function applyMigrations(db: D1Database) {
     `CREATE TABLE IF NOT EXISTS clicks (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, link_id TEXT NOT NULL REFERENCES links(id) ON DELETE CASCADE, user_agent TEXT, ip_hash TEXT, clicked_at INTEGER NOT NULL DEFAULT (unixepoch()))`,
     `CREATE TABLE IF NOT EXISTS optouts (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, recipient_email TEXT NOT NULL, reason TEXT, created_at INTEGER NOT NULL DEFAULT (unixepoch()))`,
     `CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL, name TEXT, last_used_at INTEGER, expires_at INTEGER, is_revoked INTEGER DEFAULT 0, created_at INTEGER NOT NULL DEFAULT (unixepoch()))`,
+    `CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_by TEXT, updated_at INTEGER NOT NULL DEFAULT (unixepoch()))`,
     `INSERT OR IGNORE INTO tenants (id, name, plan, monthly_email_limit) VALUES ('self', 'Self', 'self', 100000)`,
     `INSERT OR IGNORE INTO users (id, tenant_id, email, name) VALUES ('self', 'self', 'self@localhost', 'Self User')`,
   ];
@@ -109,7 +112,102 @@ describe('pixletter API', () => {
     expect(res.status).toBe(200);
     const body = await res.json<{ status: string; version: string }>();
     expect(body.status).toBe('ok');
-    expect(body.version).toBe('0.4.1');
+    expect(body.version).toBe('0.5.0');
+  });
+
+  // 登録スイッチ（D1 保存 → 即時反映）と管理者ゲート
+  it('GET /api/public/signup-status defaults to disabled from env', async () => {
+    const res = await request('/api/public/signup-status');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toContain('no-store');
+    const body = await res.json<{ enabled: boolean; source: string }>();
+    expect(body.enabled).toBe(false);
+    expect(body.source).toBe('env'); // まだ panels で保存されていない
+  });
+
+  it('PUT /api/admin/settings flips the switch and takes effect immediately', async () => {
+    // self モードでは運用者=管理者なので /api/admin が通る
+    const putOn = await request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowSignup: true }),
+    });
+    expect(putOn.status).toBe(200);
+    expect((await putOn.json<{ allowSignup: boolean }>()).allowSignup).toBe(true);
+
+    // 次リクエスト（再デプロイなし）で公開状態が変わる
+    const status = await request('/api/public/signup-status');
+    expect((await status.json<{ enabled: boolean }>()).enabled).toBe(true);
+
+    const get = await request('/api/admin/settings');
+    const body = await get.json<{ allowSignup: boolean; source: string }>();
+    expect(body.allowSignup).toBe(true);
+    expect(body.source).toBe('db');
+
+    // 元に戻して後続テストへ影響させない
+    const putOff = await request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowSignup: false }),
+    });
+    expect((await putOff.json<{ allowSignup: boolean }>()).allowSignup).toBe(false);
+  });
+
+  it('PUT /api/admin/settings rejects non-boolean input', async () => {
+    const res = await request('/api/admin/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowSignup: 'yes' }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('GET /api/admin/settings masks admin emails', async () => {
+    const res = await request('/api/admin/settings');
+    const body = await res.json<{ adminEmails: string[]; mode: string }>();
+    expect(body.mode).toBe('self');
+    for (const mail of body.adminEmails) {
+      expect(mail).toContain('***');
+    }
+  });
+
+  it('isAdminEmail matches ADMIN_EMAIL list case-insensitively', () => {
+    expect(isAdminEmail({ ADMIN_EMAIL: 'A@Example.com, b@example.com' } as never, 'b@example.com')).toBe(true);
+    expect(isAdminEmail({ ADMIN_EMAIL: 'a@example.com' } as never, 'x@example.com')).toBe(false);
+    expect(isAdminEmail({} as never, 'a@example.com')).toBe(false);
+  });
+
+  it('maskEmail keeps the first two characters and the domain', () => {
+    expect(maskEmail('alice@example.com')).toBe('al***@example.com');
+  });
+
+  describe('resolvePublicBaseUrl', () => {
+    it('requests with a non-local origin win (plugin → https://pixletter.mb24api.de5.net/)', () => {
+      expect(
+        resolvePublicBaseUrl({
+          env: { PIXEL_DOMAIN: 'pixel.example.com' } as never,
+          req: { url: 'https://pixletter.mb24api.de5.net/api/emails' },
+        }),
+      ).toBe('https://pixletter.mb24api.de5.net');
+    });
+
+    it('falls back to PIXEL_DOMAIN for localhost requests', () => {
+      expect(
+        resolvePublicBaseUrl({
+          env: { PIXEL_DOMAIN: 'pixel.example.com' } as never,
+          req: { url: 'http://localhost:8787/api/emails' },
+        }),
+      ).toBe('https://pixel.example.com');
+    });
+
+    it('falls back to the request origin when PIXEL_DOMAIN is unset', () => {
+      expect(
+        resolvePublicBaseUrl({
+          env: {} as never,
+          req: { url: 'http://localhost:8787/api/emails' },
+        }),
+      ).toBe('http://localhost:8787');
+    });
   });
 
   it('returns X-Request-ID and X-Response-Time headers', async () => {

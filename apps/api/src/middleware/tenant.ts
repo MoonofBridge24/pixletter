@@ -101,7 +101,7 @@ export const tenantMiddleware = createMiddleware<{
 
   // 3) Cookie ベース認証（同一ドメインの場合のfallback）
   try {
-    const auth = createAuth(c.env);
+    const auth = await createAuth(c.env);
     const session = await auth.api.getSession({
       headers: c.req.raw.headers,
     });

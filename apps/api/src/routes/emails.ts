@@ -10,6 +10,7 @@ import {
 } from '@pixletter/db';
 import { createId } from '@paralleldrive/cuid2';
 import { createDb } from '../lib/db';
+import { resolvePublicBaseUrl } from '../lib/baseUrl';
 import { checkAutoBan } from '../lib/abuse';
 import { isValidSendkey, normalizeSendkey, saveSendkey } from '../lib/sendkey';
 import { getTrackingState, trackingTtlDays } from '../lib/tracking';
@@ -156,9 +157,7 @@ app.post('/', async (c) => {
   }> = [];
 
   if (body.urls && body.urls.length > 0) {
-    const baseUrl = c.env.PIXEL_DOMAIN
-      ? `https://${c.env.PIXEL_DOMAIN}`
-      : new URL(c.req.url).origin;
+    const baseUrl = resolvePublicBaseUrl(c);
 
     for (const urlEntry of body.urls) {
       const linkTrackingId = createId();
@@ -181,9 +180,8 @@ app.post('/', async (c) => {
     }
   }
 
-  const baseUrl = c.env.PIXEL_DOMAIN
-    ? `https://${c.env.PIXEL_DOMAIN}`
-    : new URL(c.req.url).origin;
+  // ピクセル URL は「拡張が実際に叩いてきたドメイン」を優先する
+  const baseUrl = resolvePublicBaseUrl(c);
 
   // FR-P2-30: opt-out URL を強制返却（Chrome 拡張がフッター HTML をメールに挿入）
   const optoutUrl = `${baseUrl}/optout/${emailId}`;

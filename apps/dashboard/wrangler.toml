@@ -9,7 +9,7 @@
 #
 # Live configuration (set once in the dashboard, editable any time):
 #   Workers & Pages -> pixletter -> Settings
-#     - Environment variables: HOSTING_MODE, ALLOW_SIGNUP, ALLOWED_ORIGINS
+#     - Environment variables: HOSTING_MODE, ADMIN_EMAIL, ALLOW_SIGNUP, ALLOWED_ORIGINS
 #       (add in BOTH Production and Preview)
 #     - Functions -> Bindings -> D1 database, variable name `DB`
 #     - Secrets via: wrangler pages secret put <NAME> --project-name=pixletter

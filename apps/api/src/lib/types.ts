@@ -8,7 +8,12 @@ export interface Env {
   // Absent when the same app is deployed as a standalone Worker.
   ASSETS?: Fetcher;
   HOSTING_MODE: string; // "self" | "hosted"
-  ALLOW_SIGNUP?: string; // 'true' 才开放注册；未设置或其它值均关闭（fail-closed）
+  // 新規登録スイッチの初期値。パネル（app_settings）に値が入るとそちらが優先される。
+  // 'true' 才开放注册；未设置或其它值均关闭（fail-closed）
+  ALLOW_SIGNUP?: string;
+  // 管理者アカウント（hosted モード）。カンマ区切りで複数指定可。
+  // 例: "you@example.com" or "a@example.com,b@example.com"
+  ADMIN_EMAIL?: string;
   API_KEY?: string;
   SENTRY_DSN?: string;
   // 新規アカウント作成後 24h の送信上限（デフォルト 100）。Pages ダッシュボードで変更可。

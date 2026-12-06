@@ -117,7 +117,7 @@ npx wrangler d1 create pixletter-db
 
 ### 2. 执行迁移
 
-对每一个迁移文件执行（当前有 `0000`～`0004` 五个）：
+对每一个迁移文件执行（当前有 `0000`～`0005` 六个；`0005_app_settings.sql` 会建 `app_settings` 表，面板里的「允许注册」开关就存在这张表里）：
 
 ```bash
 for f in packages/db/migrations/*.sql; do
@@ -173,9 +173,10 @@ npx wrangler d1 execute pixletter-db --remote \
 | 变量 | 必填 | 说明 |
 |---|---|---|
 | `HOSTING_MODE` | 否 | `hosted`（多租户+登录）或 `self`（默认） |
-| `ALLOW_SIGNUP` | 否 | 设为 `true` 才开放注册；默认不开放（fail-closed） |
+| `ALLOW_SIGNUP` | 否 | 注册开关的**初始值**：设为 `true` 才开放注册，不设就是不开放（fail-closed）。管理员在面板里拨动开关后以面板为准（存在 D1，实时生效，不用重新部署） |
+| `ADMIN_EMAIL` | `HOSTING_MODE=hosted` 时必填 | 管理员账号邮箱，决定谁能看到面板里的「允许注册」开关。多个管理员用逗号分隔：`a@example.com,b@example.com`。`HOSTING_MODE=self`（自托管单人用）时忽略此项，人人都算管理员 |
 | `ALLOWED_ORIGINS` | 否 | 允许 CORS 的来源，逗号分隔，如 `https://pixletter.pages.dev`（填你自己的域名） |
-| `PIXEL_DOMAIN` | 否 | 像素 URL 使用的自定义域名 |
+| `PIXEL_DOMAIN` | 否 | 兜底域名。默认返回的像素/跳转/退订 URL **优先用请求自身的域名**（扩展请求 `https://pixletter.mb24api.de5.net/`，返回的就是这个域）；只有从 localhost 之类的本地地址请求时才回退到 `PIXEL_DOMAIN` |
 | `NEW_USER_EMAIL_LIMIT` | 否 | 新账号注册后前 24 小时发信上限（防滥用），默认 `100` |
 | `OPEN_GRACE_MS` | 否 | 邮件创建后多少毫秒内的打开忽略不计（防预览误触），默认 `10000`（10 秒） |
 | `TRACKING_TTL_DAYS` | 否 | 邮件发送后多少天自动停止追踪，默认 `7`。停止后仍正常返回像素和跳转，只是不再记录、不再推送；在面板点「恢复追踪」可重新开启（已自动过期的邮件会从恢复时刻重新计算） |
@@ -204,6 +205,12 @@ npx wrangler pages secret put SERVERCHAN_SENDKEY --project-name=pixletter
 ```
 
 > **`BETTER_AUTH_SECRET` 缺失会导致所有 `/api/auth/*` 返回 500**——这是最常见的认证故障。务必设置。
+
+### 注册开关与管理员的区别
+
+- **谁能改开关**：只有 `ADMIN_EMAIL` 里列的账号。面板会对其他人直接隐藏这张卡片，`/api/admin/*` 也会返回 403。
+- **开关存在哪**：D1 的 `app_settings` 表（`allow_signup`）。所以拨一下就生效，**不需要重新部署**——这点和环境变量不同（Pages 的 vars 是部署时注入的）。
+- **扩展插件怎么知道**：登录页每次打开会请求 `/api/public/signup-status`，关闭时「立即注册」入口直接隐藏。Kernel「Sign up is currently disabled」是后端最后一道闸。
 
 关于已读推送：使用 **Server酱³**（[sc3.ft07.com](https://sc3.ft07.com)），不是旧版 Server酱 Turbo。每个用户可在 Chrome 扩展设置里粘贴自己的 SendKey（形如 `sctp{uid}t...`，也可粘贴完整的 SendKey 页面 URL），后端会保存并对该用户的已读事件推送；同一邮件每小时最多推一次。
 

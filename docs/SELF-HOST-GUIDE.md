@@ -100,8 +100,9 @@ the first deploy:
    Bindings → Add → D1 database. Variable name **must** be `DB`; pick the
    `pixletter-db` database. Add it in **both Production and Preview**.
 2. **Vars** — Settings → Environment variables → Add, in **both** Production
-   and Preview: `HOSTING_MODE=hosted`, `ALLOW_SIGNUP=false`,
-   `ALLOWED_ORIGINS=https://pixletter.pages.dev` (plus any custom domain).
+   and Preview: `HOSTING_MODE=hosted`, `ADMIN_EMAIL=you@example.com`,
+   `ALLOW_SIGNUP=false`, `ALLOWED_ORIGINS=https://pixletter.pages.dev`
+   (plus any custom domain).
 3. **Compatibility flags** — Settings → Functions → Compatibility flags:
    enable `nodejs_compat`. Set compatibility date to `2026-05-14`.
 4. **Secrets** — see below. Set these with `wrangler pages secret put` (they
@@ -150,7 +151,8 @@ config at deploy time. This script uses the REST API (the same path the
 dashboard itself uses), never the config file, so the fields stay editable.
 
 **Vars are still manual.** The script deliberately does not set `HOSTING_MODE`,
-`ALLOW_SIGNUP` or `ALLOWED_ORIGINS` — add those in the dashboard (step 2 above).
+`ALLOW_SIGNUP`, `ADMIN_EMAIL` or `ALLOWED_ORIGINS` — add those in the
+dashboard (step 2 above).
 This keeps a clear boundary: CI owns the database plumbing, you own the
 application config.
 
@@ -166,14 +168,19 @@ Set these as **Environment variables** in the Pages project dashboard
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `HOSTING_MODE` | No | `self` (default) or `hosted` |
-| `ALLOW_SIGNUP` | No | Set to `true` to allow new signups (fail-closed) |
+| `ADMIN_EMAIL` | When `HOSTING_MODE=hosted` | Who may flip the "allow signups" switch in the dashboard. Comma-separated for several admins (`a@example.com,b@example.com`). Ignored in `self` mode, where every user is an admin. |
+| `ALLOW_SIGNUP` | No | Initial value of the signup switch: `true` opens signups (fail-closed otherwise). Once an admin flips the switch in the dashboard the stored value in D1 wins — it takes effect immediately, no redeploy needed. |
 | `ALLOWED_ORIGINS` | No | Comma-separated allowed CORS origins (for the Chrome extension) |
-| `PIXEL_DOMAIN` | No | Custom domain for pixel URLs |
+| `PIXEL_DOMAIN` | No | Fallback domain for pixel/redirect/opt-out URLs. By default those URLs use **the host the request came in on** (an extension calling `https://pixletter.mb24api.de5.net/` gets that domain back); `PIXEL_DOMAIN` is only used when the request arrives from localhost or similar. |
 | `NEW_USER_EMAIL_LIMIT` | No | Max emails in the first 24h after signup (abuse protection). Default `100`. |
 | `OPEN_GRACE_MS` | No | Ignore opens within this many ms of email creation (prefetch protection). Default `10000` (10s). |
 | `TRACKING_TTL_DAYS` | No | Auto-stop tracking this many days after an email is sent. Default `7`. After stopping, the pixel and redirects still work normally — events are just no longer recorded and no pushes are sent. |
 
 After adding or changing any variable in the dashboard, **trigger a new deployment** (re-run the "Deploy to Cloudflare" workflow or redeploy) — Pages injects vars at deploy time, so edits do not affect already-running deployments until the next one. Set them in **both** Production and Preview environments.
+
+> The signup switch is the one exception: it lives in the D1 `app_settings`
+> table (migration `0005_app_settings.sql`), so an admin can toggle it from the
+> dashboard and it applies on the very next request.
 
 Open notifications use **Server酱³** ([sc3.ft07.com](https://sc3.ft07.com)),
 not the older Server酱 Turbo (sct.ftqq.com). Get a SendKey from that site —

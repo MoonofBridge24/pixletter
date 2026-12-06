@@ -150,7 +150,7 @@ graph TD
 3. 进入 Actions → “Deploy to Cloudflare” → 运行工作流
 4. **一次性操作，在 Cloudflare 控制面板中完成**：绑定 D1（`DB`），设置变量和密钥（见下文）。工作流只部署代码和运行迁移——它故意不触碰绑定、变量和密钥，因此你手动设置的内容在重新部署后会保留。
 
-> **绑定、变量与密钥需要手动配置（只需一次）。** 在 Pages 项目 → Settings → Functions 中，把你的 D1 数据库绑定为 `DB`，添加变量（`HOSTING_MODE`、`ALLOWED_ORIGINS`、`ALLOW_SIGNUP`，以及可选的 `NEW_USER_EMAIL_LIMIT` / `OPEN_GRACE_MS`）和密钥（`BETTER_AUTH_SECRET`、OAuth/Stripe 密钥，以及可选的 `SERVERCHAN_SENDKEY`），并且**生产环境和预览环境都要设置**。完整步骤见 [SELF-HOST-GUIDE.md](docs/SELF-HOST-GUIDE.md)。
+> **绑定、变量与密钥需要手动配置（只需一次）。** 在 Pages 项目 → Settings → Functions 中，把你的 D1 数据库绑定为 `DB`，添加变量（`HOSTING_MODE`、`ALLOWED_ORIGINS`、`ADMIN_EMAIL`（管理员邮箱，逗号分隔可多个）、`ALLOW_SIGNUP`（注册开关的初始值，之后可在面板里实时切换），以及可选的 `NEW_USER_EMAIL_LIMIT` / `OPEN_GRACE_MS`）和密钥（`BETTER_AUTH_SECRET`、OAuth/Stripe 密钥，以及可选的 `SERVERCHAN_SENDKEY`），并且**生产环境和预览环境都要设置**。完整步骤见 [SELF-HOST-GUIDE.md](docs/SELF-HOST-GUIDE.md)。
 
 ### 手动配置
 

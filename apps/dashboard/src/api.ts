@@ -190,3 +190,54 @@ export async function resumeTracking(id: string): Promise<TrackingPatch> {
   }
   return body as TrackingPatch;
 }
+
+/* =====================================================
+   注册开关 / 管理员
+   ===================================================== */
+
+export interface AdminSettings {
+  isAdmin: boolean;
+  /** 是否允许新用户注册 */
+  allowSignup: boolean;
+  /** 'db' = 面板里设置过（实时生效）/ 'env' = 来自环境变量 ALLOW_SIGNUP */
+  source: 'db' | 'env';
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** 已打码的管理员邮箱 */
+  adminEmails: string[];
+  mode: string;
+}
+
+/** 当前登录者不是管理员时返回 null（面板直接不渲染）。 */
+export async function fetchAdminSettings(): Promise<AdminSettings | null> {
+  const res = await authFetch('/api/admin/settings');
+  if (res.status === 403 || res.status === 401) return null;
+  if (!res.ok) throw new Error(`接口错误：${res.status}`);
+  return res.json() as Promise<AdminSettings>;
+}
+
+/** 切换注册开关（仅管理员）。返回保存后的最新状态。 */
+export async function setAllowSignup(allowSignup: boolean): Promise<AdminSettings> {
+  const res = await authFetch('/api/admin/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ allowSignup }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((body as { error?: string }).error || `接口错误：${res.status}`);
+  }
+  return body as AdminSettings;
+}
+
+/** 登录页用：当前是否开放注册（无需登录）。 */
+export async function fetchSignupStatus(): Promise<boolean | null> {
+  try {
+    const res = await authFetch('/api/public/signup-status');
+    if (!res.ok) return null;
+    const body = (await res.json()) as { enabled?: boolean };
+    return body.enabled === true;
+  } catch {
+    return null;
+  }
+}

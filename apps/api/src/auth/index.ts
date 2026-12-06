@@ -11,15 +11,17 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { drizzle } from 'drizzle-orm/d1';
 import { tenants, users } from '@pixletter/db';
 import { createDb } from '../lib/db';
+import { getSignupSwitch } from '../lib/appSettings';
 import * as authSchema from './schema';
 import type { Env } from '../lib/types';
 
-export function createAuth(env: Env) {
+export async function createAuth(env: Env) {
   const db = createDb(env.DB);
   const authDb = drizzle(env.DB, { schema: authSchema });
 
-  // 只有显式设置为 'true' 才开放注册；未设置或其它值一律关闭（fail-closed）。
-  const allowSignup = env.ALLOW_SIGNUP === 'true';
+  // 注册开关：优先读 D1 里的 app_settings（面板开关，实时生效），
+  // 没有再回落到环境变量 ALLOW_SIGNUP；两者都没有时关闭（fail-closed）。
+  const { enabled: allowSignup } = await getSignupSwitch(env);
 
   return betterAuth({
     database: drizzleAdapter(authDb, {
@@ -58,7 +60,9 @@ export function createAuth(env: Env) {
         create: {
           // 兜底：任何途径创建新用户前都检查开关，防止社交登录等绕过 disableSignUp
           before: async () => {
-            if (!allowSignup) {
+            // 每次现读，确保面板一改就立刻生效（不依赖部署时注入的值）
+            const { enabled } = await getSignupSwitch(env);
+            if (!enabled) {
               throw new APIError('FORBIDDEN', {
                 message: 'Sign up is currently disabled.',
               });
@@ -91,4 +95,4 @@ export function createAuth(env: Env) {
   });
 }
 
-export type Auth = ReturnType<typeof createAuth>;
+export type Auth = Awaited<ReturnType<typeof createAuth>>;
